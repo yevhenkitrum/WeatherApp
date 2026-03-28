@@ -62,6 +62,7 @@
       "./jest.setup.ts"
     ],
     "moduleNameMapper": {
+      "^react-native-config$": "<rootDir>/src/__mocks__/react-native-config.ts",
       "^@/(.*)$": "<rootDir>/src/$1"
     },
     "transformIgnorePatterns": [
