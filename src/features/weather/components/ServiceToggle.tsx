@@ -63,9 +63,9 @@ export function ServiceToggle(): React.JSX.Element {
             <Text
               style={[
                 styles.label,
+                isActive ? styles.labelActive : styles.labelInactive,
                 {
                   color: isActive ? theme.backgroundColor : theme.textSecondary,
-                  fontWeight: isActive ? '600' : '400',
                 },
               ]}
             >
@@ -101,5 +101,11 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 13,
+  },
+  labelActive: {
+    fontWeight: '600',
+  },
+  labelInactive: {
+    fontWeight: '400',
   },
 });
