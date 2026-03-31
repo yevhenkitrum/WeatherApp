@@ -1,122 +1,195 @@
 # WeatherApp
 
-A React Native weather app — senior fullstack engineer hiring test.
+A React Native weather app built as a senior fullstack engineer hiring test for osapiens.
 
-![CI](https://github.com/<your-username>/WeatherApp/actions/workflows/ci.yml/badge.svg)
+Supports two weather providers with per-service theming, auto-refresh on toggle, debounced geocoding, input validation, and 70+ unit/integration tests.
 
-## Features
+---
 
-- Search weather by city name with input validation
-- Toggle between two weather services — **Open-Meteo** and **OpenWeatherMap**
-- Auto-refresh when switching services if a location is already selected
-- Per-service theming: cool blue (Open-Meteo) / warm orange (OpenWeatherMap)
-- 70+ unit and integration tests
+## Prerequisites
 
-## Tech Stack
+Install all tools before proceeding. Missing any of these is the most common cause of setup failures.
 
-| Concern | Choice |
-|---|---|
-| Framework | React Native 0.84 + TypeScript (strict) |
-| Async state | Zustand |
-| Theme / DI | React Context |
-| API validation | Zod (runtime schema checks at service boundaries) |
-| Env vars | react-native-config |
-| Testing | Jest + React Native Testing Library + MSW |
-| CI | GitHub Actions (ubuntu-latest, fully free) |
-| Lint / format | ESLint + Prettier + Husky + lint-staged |
+### All platforms
+
+| Tool | Version | How to check |
+|---|---|---|
+| Node.js | 18 LTS or 22 LTS | `node --version` |
+| npm | bundled with Node | `npm --version` |
+
+### iOS (macOS only)
+
+| Tool | Version | Notes |
+|---|---|---|
+| Xcode | 15 or later | Install from Mac App Store |
+| Xcode Command Line Tools | same as Xcode | `xcode-select --install` |
+| Ruby | 2.7+ (system Ruby works) | `ruby --version` |
+| Bundler | any | `gem install bundler` |
+| CocoaPods | ≥ 1.13 (installed via Bundler) | see step 4 below |
+
+> **Do not install CocoaPods globally with `sudo gem install cocoapods`.** The project uses Bundler to pin CocoaPods ≥ 1.13 — use `bundle exec pod` as shown in the steps below.
+
+After installing Xcode, accept the license and set the active developer directory:
+```bash
+sudo xcodebuild -license accept
+sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
+```
+
+### Android
+
+| Tool | Version | Notes |
+|---|---|---|
+| Android Studio | latest | [Download](https://developer.android.com/studio) — includes SDK and JDK |
+| Java (JDK) | 17 | Bundled with Android Studio; set `JAVA_HOME` (see below) |
+| Android SDK | API 34+ | Install via Android Studio → SDK Manager |
+
+After installing Android Studio, add to your `~/.zshrc` (or `~/.bashrc`):
+```bash
+export ANDROID_HOME=$HOME/Library/Android/sdk
+export JAVA_HOME=/Applications/Android\ Studio.app/Contents/jbr/Contents/Home
+export PATH=$PATH:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools
+```
+Then reload: `source ~/.zshrc`
+
+---
 
 ## Setup
 
-### 1. Clone and install
+### 1. Clone the repository
 
 ```bash
 git clone <repo-url>
 cd WeatherApp
+```
+
+### 2. Install JS dependencies
+
+```bash
 npm install
 ```
 
-### 2. Configure environment
+### 3. Configure environment variables
 
 ```bash
 cp .env.example .env
 ```
 
-Open `.env` and add your OpenWeatherMap API key (free at [openweathermap.org/appid](https://openweathermap.org/appid) — email registration only, no credit card):
+Open `.env` and fill in your OpenWeatherMap API key. A free key can be obtained at [openweathermap.org/appid](https://openweathermap.org/appid) — email registration only, no credit card required. Keys activate within 10 minutes.
 
 ```
 OPENWEATHERMAP_API_KEY=your_key_here
 ```
 
-> **Open-Meteo (Service 1) requires no API key.** It works out of the box.
+> **Open-Meteo (Service 1) requires no API key** and works immediately out of the box.
 
-### 3. Run on iOS
+### 4. iOS — install CocoaPods dependencies
 
 ```bash
+bundle install          # installs CocoaPods 1.15.x into ./vendor/bundle
 bundle exec pod install --project-directory=ios
+```
+
+This installs ~75 native iOS dependencies. Takes 1–3 minutes on first run.
+
+### 5. Run the app
+
+Open **two separate terminal windows** — Metro (the JS bundler) must run alongside the native build tool.
+
+**Terminal 1 — start Metro:**
+```bash
+npm start
+```
+
+Wait until you see `Metro waiting on...` before proceeding.
+
+**Terminal 2 — launch the app:**
+
+iOS simulator:
+```bash
 npx react-native run-ios
 ```
 
-### 4. Run on Android
+iOS specific simulator:
+```bash
+npx react-native run-ios --simulator="iPhone 16"
+```
 
+Android emulator (start the emulator in Android Studio first):
 ```bash
 npx react-native run-android
 ```
 
-## Scripts
+Android physical device (enable USB Debugging in Developer Options):
+```bash
+npx react-native run-android
+```
+
+---
+
+## Available scripts
 
 ```bash
+npm start               # start Metro bundler
+npm test                # run Jest test suite
+npm run test:coverage   # run tests with coverage report
 npm run type-check      # TypeScript check (no emit)
 npm run lint            # ESLint on src/
-npm run test            # Jest
-npm run test:coverage   # Jest with coverage report
 ```
+
+---
 
 ## Architecture
 
-### Strategy Pattern — weather services
+### Service layer — Strategy Pattern
+
+Each weather provider is an independent implementation of a single interface:
 
 ```
-IWeatherService (interface)
-       ├── OpenMeteoService      → Zod schema → mapper → WeatherData
-       └── OpenWeatherMapService → Zod schema → mapper → WeatherData
+IWeatherService
+    ├── OpenMeteoService      → Zod schema → mapper → WeatherData
+    └── OpenWeatherMapService → Zod schema → mapper → WeatherData
 
 WeatherServiceFactory
-  Record<WeatherServiceId, () => IWeatherService>
-  └─ createWeatherService(id) → IWeatherService
-
-useWeather (hook)
-  useEffect([activeServiceId, location])
-  └─ createWeatherService(activeServiceId).fetchWeather(location)
-     └─ writes to Zustand weatherStore
+    Record<WeatherServiceId, () => IWeatherService>
+    └─ createWeatherService(id) → IWeatherService
 ```
 
-The UI layer has **zero knowledge** of concrete service implementations. Swapping services, or toggling at runtime, requires no UI changes.
+The UI has zero knowledge of any concrete service. Swapping services — at runtime or in code — requires no UI changes.
 
-### Zod at API boundaries
+### Runtime API validation — Zod
 
-Every external API response is validated with a Zod schema before being mapped to the internal `WeatherData` type. If an API silently changes shape, the Zod parse throws loudly instead of silently corrupting displayed data.
+Every API response is validated by a Zod schema at the service boundary before being mapped to the internal `WeatherData` type. Silent API shape changes throw immediately instead of propagating corrupted data through the UI.
 
-### State
+### State management
 
-| Store | Tool | Why |
+| Concern | Tool | Reason |
 |---|---|---|
-| Weather data, location, status | Zustand | Selector-based re-renders; no provider boilerplate |
-| Active theme | React Context | Infrequently changing global UI config — the textbook Context use case |
+| Weather data, location, status | Zustand | Selector-based re-renders, no provider boilerplate |
+| Active theme | React Context | Infrequent global UI config — the textbook Context use case |
 
-### Adding a third weather service (3 steps)
+### Per-service theming
 
-**Step 1** — Create `src/services/weather/<name>/` with:
-- `<Name>Service.ts` implementing `IWeatherService`
-- `<name>.schema.ts` (Zod schemas for the API responses)
-- `<name>.mapper.ts` (pure function: raw response → `WeatherData`)
+Switching between services changes the entire visual theme:
+- **Open-Meteo** → cool blue/teal palette (scientific, data-forward)
+- **OpenWeatherMap** → warm orange/amber palette (consumer weather app)
 
-**Step 2** — Register in `WeatherServiceFactory`:
+`ThemeProvider` subscribes to `activeServiceId` in the Zustand store and derives the active `AppTheme` via `useMemo`.
+
+---
+
+## Adding a new weather service (3 steps)
+
+**Step 1** — Create `src/services/weather/<name>/` with three files:
+- `<Name>Service.ts` — implements `IWeatherService` (`geocode` + `fetchWeather`)
+- `<name>.schema.ts` — Zod schemas for the raw API responses
+- `<name>.mapper.ts` — pure function: raw response → `WeatherData`
+
+**Step 2** — Register in `WeatherServiceFactory.ts`:
 ```ts
-// src/services/weather/WeatherServiceFactory.ts
 const registry: Record<WeatherServiceId, () => IWeatherService> = {
-  'open-meteo': () => new OpenMeteoService(),
-  openweathermap: () => new OpenWeatherMapService(),
-  'new-service': () => new NewService(), // ← add this line
+  'open-meteo':     () => new OpenMeteoService(),
+  openweathermap:   () => new OpenWeatherMapService(),
+  'new-service':    () => new NewService(),   // ← add this line
 };
 ```
 
@@ -127,13 +200,15 @@ export const newServiceTheme: AppTheme = { ... };
 
 No hooks, store, or UI components need to change.
 
+---
+
 ## Project structure
 
 ```
 src/
 ├── features/weather/
-│   ├── components/       # LocationInput, ServiceToggle, WeatherCard, WeatherIcon, ErrorMessage
-│   ├── hooks/            # useWeather (auto-refresh), useLocationSearch (debounced geocoding)
+│   ├── components/         # LocationInput, ServiceToggle, WeatherCard, WeatherIcon, ErrorMessage
+│   ├── hooks/              # useWeather (auto-refresh), useLocationSearch (debounced geocoding)
 │   └── __tests__/
 ├── services/weather/
 │   ├── IWeatherService.ts          # Strategy interface
@@ -150,3 +225,15 @@ src/
 └── utils/
     └── validation.ts               # validateLocationInput
 ```
+
+---
+
+## CI
+
+GitHub Actions runs on every push and pull request to `main`/`master`:
+
+1. Type-check (`tsc --noEmit`)
+2. Lint (`eslint src/`)
+3. Tests with coverage (`jest --coverage`)
+
+Coverage report is uploaded as a workflow artifact (7-day retention). No secrets are required — `react-native-config` is mocked in Jest.
